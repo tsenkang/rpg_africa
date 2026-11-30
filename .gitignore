@@ -181,3 +181,7 @@ $RECYCLE.BIN/
 # the project root. Anchored so a reports/ folder elsewhere stays tracked.
 /reports/
 /test-results/
+
+# build só do mapa (node tools/build-mapa.mjs)
+dist-mapa/
+dist-mapa-public/
