@@ -53,6 +53,23 @@ export class AguaDemo {
       state: { sunColor: new THREE.Color(), sunIntensity: 3, skyTop: new THREE.Color(), skyHorizon: new THREE.Color() },
     };
     this.scene.fog = new THREE.FogExp2(0xdfe7ee, 0.0009);
+    // Céu da demonstração: domo com degradê (topo → horizonte) e brilho em volta do sol.
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { uTop: { value: this.env.state.skyTop }, uHor: { value: this.env.state.skyHorizon }, uSun: { value: this.env.sunDir }, uSunCol: { value: this.env.state.sunColor } },
+      vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform vec3 uTop, uHor, uSun, uSunCol; varying vec3 vDir;
+        void main() { vec3 d = normalize(vDir); float h = clamp(d.y, 0.0, 1.0);
+          vec3 c = mix(uHor, uTop, pow(h, 0.55));
+          float s = max(dot(d, normalize(uSun)), 0.0);
+          c += uSunCol * (pow(s, 900.0) * 6.0 + pow(s, 12.0) * 0.35);
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.skyDome.renderOrder = -1;
+    this.scene.add(this.skyDome);
 
     this.water = new Water({ renderer: r, terrain: { heightAt: this.heightAt } });
     this.water.installUnderwater(this.ground.material); // cáusticas e luz debaixo d'água na areia
@@ -67,16 +84,20 @@ export class AguaDemo {
   sky(hour) {
     const a = ((hour - 6) / 12) * Math.PI, e = this.env, s = e.state;
     e.sunDir.set(Math.cos(a), Math.max(-0.2, Math.sin(a)), 0.35).normalize();
-    const day = THREE.MathUtils.clamp(e.sunDir.y * 3, 0, 1), warm = 1 - THREE.MathUtils.clamp(e.sunDir.y * 4, 0, 1);
-    s.sunIntensity = 0.2 + 3 * day;
-    s.sunColor.setRGB(1, 0.92 - 0.35 * warm, 0.82 - 0.55 * warm);
-    s.skyTop.setRGB(0.05 + 0.2 * day, 0.08 + 0.38 * day, 0.16 + 0.64 * day);
-    s.skyHorizon.setRGB(0.15 + 0.75 * day + 0.1 * warm, 0.15 + 0.7 * day - 0.1 * warm, 0.2 + 0.68 * day - 0.25 * warm);
+    // dia (0 noite … 1 sol alto) e "dourado" (sol baixo, perto do horizonte)
+    const day = THREE.MathUtils.smoothstep(e.sunDir.y, -0.12, 0.35);
+    const gold = THREE.MathUtils.smoothstep(e.sunDir.y, -0.1, 0.05) * (1 - THREE.MathUtils.smoothstep(e.sunDir.y, 0.08, 0.3));
+    s.sunIntensity = 0.15 + 3 * day;
+    s.sunColor.setRGB(1, 0.95 - 0.35 * gold, 0.88 - 0.6 * gold);
+    s.skyTop.setRGB(0.02 + 0.2 * day, 0.03 + 0.36 * day, 0.08 + 0.62 * day);
+    const hor = new THREE.Color(0.06 + 0.78 * day, 0.07 + 0.8 * day, 0.12 + 0.8 * day);
+    s.skyHorizon.copy(hor.lerp(new THREE.Color(0.98, 0.56, 0.3), gold * 0.75));
     this.sun.position.copy(e.sunDir).multiplyScalar(500);
     this.sun.color.copy(s.sunColor); this.sun.intensity = s.sunIntensity;
     this.hemi.intensity = 0.25 + 0.9 * day;
-    this.scene.background = s.skyHorizon;
+    this.scene.background = null; // o domo do céu cobre o fundo
     this.scene.fog.color.copy(s.skyHorizon);
+    this.skyDome.position.copy(this.camera.position);
   }
 
   bind() {
