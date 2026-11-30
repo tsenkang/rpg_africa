@@ -146,14 +146,6 @@ export class Environment {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), mat);
     mesh.frustumCulled = false;
     mesh.renderOrder = -1;
-    // O domo segue a câmera que está desenhando AGORA (principal, reflexo da água, sonda):
-    // centrado só na principal, a câmera espelhada do reflexo via o domo torto e a água
-    // ganhava uma faixa escura reta até o horizonte.
-    mesh.onBeforeRender = (renderer, scene, camera) => {
-      if (mesh.position.equals(camera.position)) return;
-      mesh.position.copy(camera.position);
-      mesh.updateMatrixWorld();
-    };
     return mesh;
   }
 
