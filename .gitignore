@@ -185,3 +185,5 @@ $RECYCLE.BIN/
 # build só do mapa (node tools/build-mapa.mjs)
 dist-mapa/
 dist-mapa-public/
+
+dist-agua/
