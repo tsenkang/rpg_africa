@@ -16,6 +16,14 @@
       .mv-info b { font: 600 15px Georgia, serif; color: #f0c890; }
       .mv-help { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; background: rgba(8,8,9,.55); border-radius: 4px; font-size: 12px; white-space: nowrap; }
       kbd { border: 1px solid rgba(255,255,255,.3); border-radius: 3px; padding: 0 4px; font-size: 11px; }
+      .mv-mini { position: absolute; right: 14px; top: 12px; width: 200px; height: 200px; border: 2px solid rgba(240,200,144,.6); border-radius: 4px; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
+      .mv-mini b { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); font: 600 11px system-ui; color: #fff; text-shadow: 0 1px 3px #000; }
+      .mv-arrow { position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 16px solid #fff; filter: drop-shadow(0 1px 2px #000); }
+      .mv-map { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); pointer-events: auto; }
+      .mv-map-box { position: relative; width: min(92vw, calc(84vh * 4096 / 2304)); aspect-ratio: 4096 / 2304; border: 2px solid rgba(240,200,144,.6); }
+      .mv-map canvas { width: 100%; height: 100%; display: block; }
+      .mv-you { position: absolute; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 18px solid #ff5a3a; filter: drop-shadow(0 0 3px #000); }
+      .mv-map-box span { position: absolute; left: 0; bottom: -26px; font-size: 12px; color: #eee6d6; }
       [hidden] { display: none !important; }
       @media (max-width: 700px) { .mv-help { white-space: normal; width: 90vw; text-align: center; } }
     </style>

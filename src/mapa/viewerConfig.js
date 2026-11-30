@@ -12,6 +12,8 @@ export const VIEWER = {
   start: { dx: 0, dz: 260, height: 60, yaw: 0, pitch: -0.18 }, // ao sul da Vila Renascimento, olhando para o norte
   /** Água: ondas FFT na malha mais fina, espuma, refração e reflexo do céu, em qualquer nível gráfico. */
   water: { reflection: 'sky', quality: 'ultra' }, // 'planar' (reflexo do cenário) mostrava uma faixa escura reta no mar aberto
+  minimapFastAltitude: 60, // m acima do chão: o minimapa abre para a vista "rápida"
+  minimapFlyAltitude: 200, // m acima do chão: vista mais aberta ("voando")
   graphics: 'medio', // nível inicial (G troca)
   storageKey: 'veuDeAreia.mapa.graphics',
 };

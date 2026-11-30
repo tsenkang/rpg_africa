@@ -25,6 +25,9 @@ import { WeatherManager } from '../render/WeatherManager.js';
 import { Thunder } from '../audio/Thunder.js';
 import { GameClock } from '../systems/WeatherClock.js';
 import { WEATHER_CYCLE } from '../config/weather.js';
+import { Minimap } from '../render/Minimap.js';
+import { WorldMapRenderer } from '../render/WorldMapRenderer.js';
+import { MINIMAP } from '../config/minimap.js';
 import { VIEWER } from './viewerConfig.js';
 
 /**
@@ -144,6 +147,12 @@ export class MapViewer {
     });
     this.scene.add(this.grass.mesh);
 
+    // Minimapa (canto) e mapa grande (M): os mesmos do jogo, vistos de cima.
+    this.minimap = new Minimap(this.renderer, this.scene);
+    this.minimap.show(this.terrain.mesh, this.water.mesh, this.bridges.group);
+    this.minimap.setLighting(this.environment.sun, this.environment.hemi);
+    this.worldMap = new WorldMapRenderer(this.renderer, this.scene, { hide: [this.water.mesh], lights: [this.environment.sun, this.environment.hemi] });
+
     // Começa sobre a Vila Renascimento (centro da ilha), olhando o lago.
     const s = uvToWorld(VILLAGES.renascimento.u, VILLAGES.renascimento.v);
     this.camera.position.set(s.x + VIEWER.start.dx, this.terrain.heightAt(s.x, s.z) + VIEWER.start.height, s.z + VIEWER.start.dz);
@@ -176,6 +185,8 @@ export class MapViewer {
       this.keys.add(e.code);
       if (e.code === 'KeyG') { this.graphics = stepPreset(this.graphics.id, e.shiftKey ? -1 : 1); this.applyGraphics(); }
       if (e.code === 'KeyH') this.hud.toggle();
+      if (e.code === 'KeyM') this.toggleWorldMap();
+      if (e.code === 'Escape' && this.hud.mapOpen) this.toggleWorldMap(false);
       // Clima: 1 limpo · 2 nublado · 3 tempestade (no bioma onde você está) · 0 volta ao sorteio do jogo.
       const st = { Digit1: 'limpo', Digit2: 'nublado', Digit3: 'tempestade' }[e.code];
       if (st) this.forceWeather(st);
@@ -183,6 +194,13 @@ export class MapViewer {
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
+  }
+
+  /** Abre/fecha o mapa grande (foto do continente de cima, com a sua posição). */
+  toggleWorldMap(force) {
+    const open = force ?? !this.hud.mapOpen;
+    if (open) { this.worldMap.capture(); document.exitPointerLock?.(); }
+    this.hud.showWorldMap(open ? this.worldMap.canvas : null);
   }
 
   /**
@@ -236,6 +254,12 @@ export class MapViewer {
     this.water.update(this.time, this.environment, cam);
     this.pipeline.update(this.environment, w, this.materialFactory.uniforms.uWet.value, this.weather.bloomStrength);
     this.pipeline.render();
+    // Minimapa: quadrado do canto, centrado na câmera; mais alto = mostra mais terreno.
+    const alt = p.y - this._ground.y, v = MINIMAP.viewMeters;
+    const view = alt > VIEWER.minimapFlyAltitude ? v.fly : alt > VIEWER.minimapFastAltitude ? v.fast : v.walk;
+    this.minimap.render(p, this.hud.minimapRect(), { viewMeters: view });
+    this.hud.minimapHeading(this.yaw);
+    if (this.hud.mapOpen) this.hud.worldMapMarker(p, this.yaw);
 
     let best = 0;
     for (let i = 1; i < w.length; i++) if (w[i] > w[best]) best = i;
@@ -267,15 +291,33 @@ function makeHud(root) {
   el.className = 'mv-hud';
   el.innerHTML = `<div class="mv-load"><b>Missão: Véu de Areia — Mapa</b><div class="mv-bar"><i></i></div><span></span></div>
     <div class="mv-info" hidden><b class="mv-biome"></b><span class="mv-weather"></span><span class="mv-hour"></span><span class="mv-pos"></span><span class="mv-gfx"></span></div>
-    <div class="mv-help" hidden>Clique para olhar com o mouse · <kbd>WASD</kbd> voar · <kbd>Espaço</kbd>/<kbd>C</kbd> subir/descer · <kbd>Shift</kbd> rápido · <kbd>[</kbd> <kbd>]</kbd> hora do dia · Clima: <kbd>1</kbd> limpo <kbd>2</kbd> nublado <kbd>3</kbd> tempestade <kbd>0</kbd> automático · <kbd>G</kbd> gráficos · <kbd>H</kbd> esconde isto</div>`;
+    <div class="mv-mini" hidden><i class="mv-arrow"></i><b>N</b></div>
+    <div class="mv-map" hidden><div class="mv-map-box"><canvas></canvas><i class="mv-you"></i><span>Mapa da ilha · <kbd>M</kbd> ou <kbd>Esc</kbd> fecha</span></div></div>
+    <div class="mv-help" hidden>Clique para olhar com o mouse · <kbd>WASD</kbd> voar · <kbd>Espaço</kbd>/<kbd>C</kbd> subir/descer · <kbd>Shift</kbd> rápido · <kbd>[</kbd> <kbd>]</kbd> hora do dia · Clima: <kbd>1</kbd> limpo <kbd>2</kbd> nublado <kbd>3</kbd> tempestade <kbd>0</kbd> automático · <kbd>M</kbd> mapa · <kbd>G</kbd> gráficos · <kbd>H</kbd> esconde isto</div>`;
   root.appendChild(el);
   const q = (s) => el.querySelector(s);
   let last = 0;
   return {
     loading(p, t) { q('.mv-bar i').style.width = `${Math.round(p * 100)}%`; q('.mv-load span').textContent = t; },
-    ready() { q('.mv-load').hidden = true; q('.mv-info').hidden = false; q('.mv-help').hidden = false; },
+    ready() { q('.mv-load').hidden = true; q('.mv-info').hidden = false; q('.mv-help').hidden = false; q('.mv-mini').hidden = false; },
+    mapOpen: false,
+    /** Onde o minimapa é desenhado (o WebGL pinta por baixo deste quadrado). */
+    minimapRect() { const e = q('.mv-mini'); if (e.hidden) return { width: 0 }; const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; },
+    minimapHeading(yaw) { q('.mv-arrow').style.transform = `translate(-50%, -50%) rotate(${-yaw}rad)`; },
+    showWorldMap(canvas) {
+      this.mapOpen = !!canvas;
+      q('.mv-map').hidden = !canvas;
+      if (canvas) { const c = q('.mv-map canvas'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(canvas, 0, 0); }
+    },
+    worldMarker: null,
+    worldMapMarker(p, yaw) {
+      const u = p.x / WORLD.width + 0.5, v = p.z / WORLD.depth + 0.5, m = q('.mv-you');
+      m.style.left = `${(Math.min(1, Math.max(0, u)) * 100).toFixed(2)}%`;
+      m.style.top = `${(Math.min(1, Math.max(0, v)) * 100).toFixed(2)}%`;
+      m.style.transform = `translate(-50%, -50%) rotate(${-yaw}rad)`;
+    },
     setGraphics(n) { q('.mv-gfx').textContent = `Gráficos: ${n}`; },
-    toggle() { q('.mv-info').hidden = !q('.mv-info').hidden; q('.mv-help').hidden = !q('.mv-help').hidden; },
+    toggle() { q('.mv-info').hidden = !q('.mv-info').hidden; q('.mv-help').hidden = !q('.mv-help').hidden; q('.mv-mini').hidden = !q('.mv-mini').hidden; },
     status(biome, hour, p, weather = '', mode = 'auto') {
       const now = performance.now();
       if (now - last < 250) return;
