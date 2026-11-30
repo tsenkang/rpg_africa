@@ -8,6 +8,7 @@ export const VIEWER = {
   grassMaxHeight: 40, // m: acima disso o capim não é desenhado
   startHour: 16.5,
   hourSpeed: 2, // horas por segundo segurando [ ou ]
+  forcedHours: 6, // horas de jogo que o clima forçado (1/2/3) dura antes de voltar ao sorteio
   start: { dx: 0, dz: 260, height: 60, yaw: 0, pitch: -0.18 }, // ao sul da Vila Renascimento, olhando para o norte
   graphics: 'medio', // nível inicial (G troca)
   storageKey: 'veuDeAreia.mapa.graphics',

@@ -21,7 +21,23 @@ import { RenderPipeline } from '../render/RenderPipeline.js';
 import { MaterialFactory } from '../render/lighting/MaterialFactory.js';
 import { presetById, stepPreset, applyGraphics } from '../render/GraphicsSettings.js';
 import { GRAPHICS_PRESETS } from '../config/graphics.js';
+import { WeatherManager } from '../render/WeatherManager.js';
+import { Thunder } from '../audio/Thunder.js';
+import { GameClock } from '../systems/WeatherClock.js';
+import { WEATHER_CYCLE } from '../config/weather.js';
 import { VIEWER } from './viewerConfig.js';
+
+/**
+ * Arquivos embutidos (versão de arquivo único): `window.__MAPA_ASSETS = { 'assets/…': 'data:…' }`.
+ * Troca qualquer URL que termine num desses caminhos pela cópia embutida (funciona sem servidor).
+ */
+const INLINE = typeof window !== 'undefined' ? window.__MAPA_ASSETS ?? null : null;
+function resolveAsset(url) {
+  if (!INLINE || typeof url !== 'string') return url;
+  const i = url.indexOf('assets/');
+  return i >= 0 && INLINE[url.slice(i)] ? INLINE[url.slice(i)] : url;
+}
+if (INLINE) THREE.DefaultLoadingManager.setURLModifier(resolveAsset);
 
 /**
  * Visualizador só do mapa 3D de "Missão: Véu de Areia": o MESMO terreno, água,
@@ -50,7 +66,9 @@ export class MapViewer {
     this.camera = new THREE.PerspectiveCamera(VIEWER.fov, window.innerWidth / window.innerHeight, 0.1, RENDER.far);
     this.timeUniform = { value: 0 };
     this.time = 0;
-    this.hour = VIEWER.startHour;
+    /** Relógio do jogo: move o sol e sorteia o clima de cada bioma a cada hora. */
+    this.clock = new GameClock({ ...WEATHER_CYCLE, start: { day: 1, hour: VIEWER.startHour } });
+    this.weatherMode = 'auto'; // 'auto' (sorteio do jogo) ou um estado forçado
     this.keys = new Set();
     this.yaw = VIEWER.start.yaw;
     this.pitch = VIEWER.start.pitch;
@@ -65,7 +83,7 @@ export class MapViewer {
   async init() {
     const say = async (p, t) => { this.hud.loading(p, t); await new Promise((r) => requestAnimationFrame(() => r())); };
     await say(0.02, 'Lendo o mapa de referência…');
-    const ref = await ReferenceMap.load(REFERENCE_MAP);
+    const ref = await ReferenceMap.load({ ...REFERENCE_MAP, imageUrl: resolveAsset(REFERENCE_MAP.imageUrl) });
     await say(0.04, 'Carregando texturas e árvores 3D…');
     [this.photos, this.oaks] = await Promise.all([
       loadPhotoTextures(this.renderer),
@@ -102,6 +120,11 @@ export class MapViewer {
     this.scene.add(this.water.mesh);
     this.environment = new Environment(this.scene, this.renderer);
     this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera);
+    // Eventos climáticos do jogo: chuva, tempestade com raios e trovões, neve, areia, cinzas, neblina por bioma.
+    this.weather = new WeatherManager({
+      scene: this.scene, environment: this.environment, renderer: this.renderer, audio: new Thunder(),
+      groundAt: (x, z) => this.terrain.heightAt(x, z),
+    });
     this.clouds = new Clouds({ seed: WORLD.seed });
     this.scene.add(this.clouds.mesh);
 
@@ -126,7 +149,7 @@ export class MapViewer {
     this.camera.position.set(s.x + VIEWER.start.dx, this.terrain.heightAt(s.x, s.z) + VIEWER.start.height, s.z + VIEWER.start.dz);
     this.applyGraphics();
     await say(0.98, 'Compilando shaders…');
-    this.environment.setHour(this.hour);
+    this.environment.setHour(this.clock.hour);
     await this.renderer.compileAsync?.(this.scene, this.camera).catch(() => {});
     this.hud.ready();
     this.bindInput();
@@ -150,9 +173,25 @@ export class MapViewer {
       this.keys.add(e.code);
       if (e.code === 'KeyG') { this.graphics = stepPreset(this.graphics.id, e.shiftKey ? -1 : 1); this.applyGraphics(); }
       if (e.code === 'KeyH') this.hud.toggle();
+      // Clima: 1 limpo · 2 nublado · 3 tempestade (no bioma onde você está) · 0 volta ao sorteio do jogo.
+      const st = { Digit1: 'limpo', Digit2: 'nublado', Digit3: 'tempestade' }[e.code];
+      if (st) this.forceWeather(st);
+      if (e.code === 'Digit0') this.forceWeather(null);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
+  }
+
+  /**
+   * Força um clima no bioma onde a câmera está (ou volta ao sorteio do jogo com `null`).
+   * @param {'limpo'|'nublado'|'tempestade'|null} state
+   */
+  forceWeather(state) {
+    this.weatherMode = state ?? 'auto';
+    if (!state) return; // o sorteio do jogo volta a valer na próxima hora
+    // Força em todos os biomas por perto (a mistura na borda de dois biomas também muda).
+    const w = this._w;
+    for (let i = 0; i < w.length; i++) if (w[i] > 0.05 || i === this.biome) this.weather.force(BIOMES[i].id, state, VIEWER.forcedHours);
   }
 
   /** Um quadro: câmera livre, hora do dia e os mesmos updates do mundo que o jogo faz. */
@@ -161,8 +200,9 @@ export class MapViewer {
     this.time += dt;
     this.timeUniform.value = this.time;
     // Hora: [ e ] passam o tempo (segure).
-    if (k.has('BracketLeft')) this.hour = (this.hour - VIEWER.hourSpeed * dt + 24) % 24;
-    if (k.has('BracketRight')) this.hour = (this.hour + VIEWER.hourSpeed * dt) % 24;
+    if (k.has('BracketLeft')) this.clock.totalHours = Math.max(0, this.clock.totalHours - VIEWER.hourSpeed * dt);
+    if (k.has('BracketRight')) this.clock.totalHours += VIEWER.hourSpeed * dt;
+    this.clock.update(dt);
     // Voo: WASD, Espaço sobe, C/Ctrl desce, Shift acelera.
     const speed = VIEWER.speed * (k.has('ShiftLeft') || k.has('ShiftRight') ? VIEWER.boost : 1);
     const fx = -Math.sin(this.yaw) * Math.cos(this.pitch), fy = Math.sin(this.pitch), fz = -Math.cos(this.yaw) * Math.cos(this.pitch);
@@ -180,20 +220,24 @@ export class MapViewer {
     cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
 
     const p = cam.position, w = this.terrain.weightsAt(p.x, p.z, this._w);
-    this.environment.setHour(this.hour);
+    this.environment.setHour(this.clock.hour);
     this.environment.update(dt, p, cam, w, false);
-    this.materialFactory.update(dt, null);
-    this.clouds.update(dt, this.environment, 0);
+    // Clima forçado continua valendo onde você estiver (o sorteio de cada hora não desfaz).
+    if (this.weatherMode !== 'auto' && this.weather.scheduler.state(this.biome ?? 0) !== this.weatherMode) this.forceWeather(this.weatherMode);
+    this.weather.update(dt, { time: this.time, camera: cam, player: p, weights: w, underground: false, hourIndex: this.clock.hourIndex });
+    this.materialFactory.update(dt, this.weather); // chão molhado na chuva
+    this.clouds.update(dt, this.environment, this.weather.overcast);
     this.vegetation.update(p, true);
     this._ground.set(p.x, this.terrain.heightAt(p.x, p.z), p.z);
     this.grass.update(this._ground, p.y - this._ground.y < VIEWER.grassMaxHeight);
     this.water.update(this.time, this.environment, cam);
-    this.pipeline.update(this.environment, w, 0, 0);
+    this.pipeline.update(this.environment, w, this.materialFactory.uniforms.uWet.value, this.weather.bloomStrength);
     this.pipeline.render();
 
     let best = 0;
     for (let i = 1; i < w.length; i++) if (w[i] > w[best]) best = i;
-    this.hud.status(BIOMES[best]?.name ?? '', this.hour, p);
+    this.biome = best;
+    this.hud.status(BIOMES[best]?.name ?? '', this.clock.hour, p, this.weather.status.name, this.weatherMode);
   }
 
   start() {
@@ -219,8 +263,8 @@ function makeHud(root) {
   const el = document.createElement('div');
   el.className = 'mv-hud';
   el.innerHTML = `<div class="mv-load"><b>Missão: Véu de Areia — Mapa</b><div class="mv-bar"><i></i></div><span></span></div>
-    <div class="mv-info" hidden><b class="mv-biome"></b><span class="mv-hour"></span><span class="mv-pos"></span><span class="mv-gfx"></span></div>
-    <div class="mv-help" hidden>Clique para olhar com o mouse · <kbd>WASD</kbd> voar · <kbd>Espaço</kbd>/<kbd>C</kbd> subir/descer · <kbd>Shift</kbd> rápido · <kbd>[</kbd> <kbd>]</kbd> hora do dia · <kbd>G</kbd> gráficos · <kbd>H</kbd> esconde isto</div>`;
+    <div class="mv-info" hidden><b class="mv-biome"></b><span class="mv-weather"></span><span class="mv-hour"></span><span class="mv-pos"></span><span class="mv-gfx"></span></div>
+    <div class="mv-help" hidden>Clique para olhar com o mouse · <kbd>WASD</kbd> voar · <kbd>Espaço</kbd>/<kbd>C</kbd> subir/descer · <kbd>Shift</kbd> rápido · <kbd>[</kbd> <kbd>]</kbd> hora do dia · Clima: <kbd>1</kbd> limpo <kbd>2</kbd> nublado <kbd>3</kbd> tempestade <kbd>0</kbd> automático · <kbd>G</kbd> gráficos · <kbd>H</kbd> esconde isto</div>`;
   root.appendChild(el);
   const q = (s) => el.querySelector(s);
   let last = 0;
@@ -229,11 +273,12 @@ function makeHud(root) {
     ready() { q('.mv-load').hidden = true; q('.mv-info').hidden = false; q('.mv-help').hidden = false; },
     setGraphics(n) { q('.mv-gfx').textContent = `Gráficos: ${n}`; },
     toggle() { q('.mv-info').hidden = !q('.mv-info').hidden; q('.mv-help').hidden = !q('.mv-help').hidden; },
-    status(biome, hour, p) {
+    status(biome, hour, p, weather = '', mode = 'auto') {
       const now = performance.now();
       if (now - last < 250) return;
       last = now;
       q('.mv-biome').textContent = biome;
+      q('.mv-weather').textContent = `Clima: ${weather || '—'}${mode === 'auto' ? ' (automático)' : ' (forçado)'}`;
       const h = Math.floor(hour), mi = Math.floor((hour - h) * 60);
       q('.mv-hour').textContent = `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
       q('.mv-pos').textContent = `${Math.round(p.x)} m L · ${Math.round(-p.z)} m N · alt. ${Math.round(p.y)} m`;
