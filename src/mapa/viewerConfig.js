@@ -10,8 +10,8 @@ export const VIEWER = {
   hourSpeed: 2, // horas por segundo segurando [ ou ]
   forcedHours: 6, // horas de jogo que o clima forçado (1/2/3) dura antes de voltar ao sorteio
   start: { dx: 0, dz: 260, height: 60, yaw: 0, pitch: -0.18 }, // ao sul da Vila Renascimento, olhando para o norte
-  /** Água: reflexo do cenário e malha de ondas no máximo, em qualquer nível gráfico. */
-  water: { reflection: 'planar', quality: 'ultra' },
+  /** Água: ondas FFT na malha mais fina, espuma, refração e reflexo do céu, em qualquer nível gráfico. */
+  water: { reflection: 'sky', quality: 'ultra' }, // 'planar' (reflexo do cenário) mostrava uma faixa escura reta no mar aberto
   graphics: 'medio', // nível inicial (G troca)
   storageKey: 'veuDeAreia.mapa.graphics',
 };
