@@ -20,6 +20,6 @@ const m = html.match(/<script type="module" crossorigin src="\.\/(assets\/[^"]+\
 if (!m) throw new Error('script do build não encontrado em mapa.html');
 const js = readFileSync(join(DIST, m[1]), 'utf8').replaceAll('</script', '<\\/script');
 const data = `<script>window.__MAPA_ASSETS=${JSON.stringify(assets)};</script>`;
-html = html.replace(m[0], `${data}\n<script type="module">${js}</script>`);
+html = html.replace(m[0], () => `${data}\n<script type="module">${js}</script>`); // função: o JS tem "$&"/"$1" que o replace interpretaria
 writeFileSync(join(DIST, 'mapa-veu-de-areia.html'), html);
 console.log(`dist-mapa/mapa-veu-de-areia.html: ${(html.length / 1e6).toFixed(1)} MB, ${Object.keys(assets).length} arquivos embutidos`);

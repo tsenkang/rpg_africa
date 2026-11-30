@@ -157,6 +157,9 @@ export class MapViewer {
 
   applyGraphics() {
     applyGraphics(this, this.graphics);
+    // Água sempre no máximo do jogo: reflexo do cenário (planar) e a malha de ondas mais fina.
+    this.water?.setReflection?.(VIEWER.water.reflection);
+    this.water?.setQuality?.(VIEWER.water.quality);
     this.hud.setGraphics(this.graphics.name ?? this.graphics.id);
     try { localStorage.setItem(VIEWER.storageKey, this.graphics.id); } catch { /* sem armazenamento */ }
   }
