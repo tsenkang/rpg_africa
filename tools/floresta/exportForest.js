@@ -16,6 +16,9 @@ function plain(m) {
   const c = new THREE.MeshStandardMaterial();
   for (const k of ['color', 'map', 'normalMap', 'roughness', 'metalness', 'vertexColors', 'alphaTest', 'side', 'transparent', 'opacity', 'emissive']) if (m[k] !== undefined) c[k] = m[k]?.clone && !m[k].isTexture ? m[k].clone() : m[k];
   c.name = m.name || '';
+  // Casca e relevo não têm transparência: JPG (bem menor que PNG). Folhas mantêm PNG (recorte alfa).
+  for (const t of [c.map, c.normalMap]) if (t && !(c.alphaTest > 0) ) t.userData.mimeType = 'image/jpeg';
+  if (c.normalMap) c.normalMap.userData.mimeType = 'image/jpeg';
   return c;
 }
 
@@ -30,7 +33,7 @@ export async function exportForest(log) {
   const meshOf = (g, name) => { const m = new THREE.Mesh(g.hi, mats); m.name = name; return m; };
   const exporter = new GLTFExporter();
   const toB64 = async (obj) => {
-    const buf = await exporter.parseAsync(obj, { binary: true, onlyVisible: true, maxTextureSize: 2048 });
+    const buf = await exporter.parseAsync(obj, { binary: true, onlyVisible: true, maxTextureSize: 1024 });
     let s = ''; const u = new Uint8Array(buf);
     for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
     return btoa(s);
