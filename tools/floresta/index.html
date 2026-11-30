@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="UTF-8"><title>Exportar floresta</title></head>
+<body><pre id="log">exportando…</pre>
+<script type="module">
+import { exportForest } from './exportForest.js';
+exportForest((m) => { document.getElementById('log').textContent += '\n' + m; })
+  .then((files) => { window.__floresta = files; document.getElementById('log').textContent += '\nFIM'; })
+  .catch((e) => { window.__floresta = { erro: String(e && e.stack || e) }; });
+</script></body></html>
