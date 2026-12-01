@@ -967,3 +967,9 @@ svg.i.lg { width: 1.6em; height: 1.6em; }
 .weapon-card { margin: 6px 0 4px; padding: 7px 10px; background: rgba(0,0,0,.35); border-left: 2px solid #9aa0a8; font-size: 12px; line-height: 1.45; color: #cfc6b4; }
 .weapon-card b { color: #eee6d6; letter-spacing: .04em; } .weapon-card em { font-style: normal; color: #f2d58a; font-weight: 600; }
 .weapon-card small { display: block; color: #8a8272; margin-top: 3px; }
+
+/* ===== Menu Esc: hora do dia ===== */
+.pause-daytime { margin-top: 18px; }
+.pause-daytime h4 { margin: 0 0 8px; font: 600 12px 'Segoe UI', system-ui; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
+.pause-daytime h4 small { margin-left: 8px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink-dim); }
+.pause-actions button.on { border-color: var(--gold); color: var(--gold); }

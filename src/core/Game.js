@@ -32,6 +32,8 @@ import { setHumanClipLibrary } from '../entities/Humanoid.js';
 import { HUMAN_ANIMATION } from '../config/humanAnimation.js';
 import { MeleeController } from '../systems/MeleeController.js';
 import { ProgressionDirector } from '../systems/ProgressionDirector.js';
+import { advanceTo, skipNight } from '../systems/DayTime.js';
+import { TIME_OF_DAY } from '../config/timeOfDay.js';
 import { MissionDirector } from '../systems/missions/MissionDirector.js';
 import { FruitNodes } from '../systems/forage/FruitNodes.js';
 import { CampfireCooking } from '../systems/cooking/CampfireCooking.js';
@@ -197,6 +199,8 @@ export class Game {
     this.oxygen = new Oxygen(GAMEPLAY.swimming);
     /** Relógio do jogo (dias/horas): move o sol e sorteia o clima a cada hora. */
     this.gameClock = new GameClock(WEATHER_CYCLE);
+    /** "Sempre de dia" (menu Esc): a noite é pulada. Salvo no navegador. */
+    try { this.alwaysDay = localStorage.getItem(TIME_OF_DAY.storageKey) === '1'; } catch { this.alwaysDay = false; }
     this._weatherDamage = 0;
     this.dead = false;
     this.respawnAt = 0;
@@ -1801,6 +1805,21 @@ export class Game {
     });
   }
 
+  /** Menu Esc: leva o relógio para a manhã (próximo `TIME_OF_DAY.dayHour`, nunca volta no tempo). */
+  setDaytime() {
+    this.gameClock.totalHours = advanceTo(this.gameClock.totalHours, TIME_OF_DAY.dayHour);
+    this.environment?.setHour(this.gameClock.hour);
+    this.ui.toast('Agora é de dia.');
+  }
+
+  /** Menu Esc: liga/desliga "Sempre de dia" (a noite é pulada) e guarda a escolha. */
+  setAlwaysDay(on) {
+    this.alwaysDay = !!on;
+    try { localStorage.setItem(TIME_OF_DAY.storageKey, on ? '1' : '0'); } catch { /* sem armazenamento */ }
+    if (on) this.setDaytime();
+    else this.ui.toast('A noite volta a acontecer.');
+  }
+
   /** E perto de uma fogueira acesa: abre o painel "Fogueira — Assar Alimentos" (único lugar onde se cozinha). */
   useFire() {
     const fire = this._fire;
@@ -2020,6 +2039,9 @@ export class Game {
 
     const pos = this.player.position;
     this.gameClock.update(dt);
+    // "Sempre de dia" (menu Esc). O naufrágio do prólogo continua à noite (a cena pede o escuro).
+    const prologueAtSea = this.prologue && this.prologue.state !== 'done';
+    if (this.alwaysDay && !prologueAtSea) this.gameClock.totalHours = skipNight(this.gameClock.totalHours);
     this.environment.setHour(this.gameClock.hour);
     const hourIndex = this.gameClock.hourIndex;
     if (this.areaId === 'overworld') {

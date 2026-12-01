@@ -70,6 +70,8 @@ export class PauseMenu {
     if (act === 'graficos') { this.toggle(false); g.ui.toggleGraphics(true); }
     if (act === 'mapa') { this.toggle(false); g.ui.toggleWorldMap(true); }
     if (act === 'barco') { const b = g.boat; if (b) { b.placeAt(b.home.x, b.home.z, b.home.yaw); g.ui.toast('O barco voltou para a ancoragem.'); } }
+    if (act === 'dia') { g.setDaytime(); this.render(); }
+    if (act === 'sempreDia') { g.setAlwaysDay(!g.alwaysDay); this.render(); }
     if (act === 'padrao') { restore(this.defaults); this.afterChange(true); this.save(); this.render(); }
   }
 
@@ -84,7 +86,13 @@ export class PauseMenu {
       <button data-act="graficos">Gráficos <kbd>G</kbd></button>
       <button data-act="mapa">Mapa <kbd>M</kbd></button>
       <button data-act="barco">Trazer o barco de volta à ancoragem</button>
-    </div>`;
+    </div>
+    <section class="pause-daytime"><h4>Hora do dia <small>${this.game.gameClock?.label?.() ?? ''}</small></h4>
+      <div class="pause-actions">
+        <button data-act="dia">Deixar de dia agora</button>
+        <button data-act="sempreDia" class="${this.game.alwaysDay ? 'on' : ''}" aria-pressed="${!!this.game.alwaysDay}">${this.game.alwaysDay ? '☑' : '☐'} Sempre de dia (pula a noite)</button>
+      </div>
+    </section>`;
   }
 
   waterTab() {
